@@ -45,13 +45,7 @@ pip may warn that `torchrun.exe` / `torchfrtrace.exe` aren't on PATH. That's cos
 
 The device is picked automatically in this order: **MPS (Apple Silicon) → CUDA → CPU**.
 
-| Where | Time per short sentence |
-|---|---|
-| CPU (laptop) | ~55 s |
-| RTX 4050 Laptop (6 GB) | ~14–20 s |
-| M2 Max | ~115 s per ~45-word paragraph |
-
-The model uses about **3.7 GB of VRAM** while loaded.
+Speed depends on the GPU. CPU works but is far too slow for interactive use. The model uses about **3.7 GB of GPU memory** while loaded.
 
 ---
 
@@ -220,7 +214,7 @@ The default bind is `127.0.0.1` (this machine only). To serve other machines:
 | **Digits / money / times** | Read as-is | Converted to Nepali words |
 | **Settings** | Sliders + seed | Fixed |
 
-Both load the same weights, so on a 6 GB GPU run only one at a time.
+Both load the same weights, so on a small GPU run only one at a time.
 
 ---
 

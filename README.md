@@ -73,7 +73,7 @@ python test_nepali.py \
   --output out.wav
 ```
 
-`--checkpoint` also accepts a raw `.pt`. On an M2 Max, a ~45-word paragraph takes about 115 s. On an RTX 4050 laptop GPU, a short sentence takes 14–20 s.
+`--checkpoint` also accepts a raw `.pt`.
 
 ### Web UI
 
