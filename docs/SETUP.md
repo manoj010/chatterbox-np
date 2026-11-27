@@ -32,6 +32,17 @@ pip install --force-reinstall --no-deps torch==2.6.0 torchaudio==2.6.0 \
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"   # must print True
 ```
 
+pip may warn that `torchrun.exe` / `torchfrtrace.exe` aren't on PATH. That's cosmetic; ignore it.
+
+### Tested with
+
+| Package | Version |
+|---|---|
+| Python | 3.11.18 |
+| torch / torchaudio | 2.6.0+cu124 |
+| gradio | 6.8.0 |
+| fastapi / uvicorn | 0.163.2 / 0.54.0 |
+
 The device is picked automatically in this order: **MPS (Apple Silicon) → CUDA → CPU**.
 
 | Where | Time per short sentence |
@@ -48,7 +59,7 @@ The model uses about **3.7 GB of VRAM** while loaded.
 
 ### 2.1 Base model (automatic, ~3 GB)
 
-On first run, `ChatterboxMultilingualTTS.from_pretrained()` downloads the base model from Hugging Face (`ResembleAI/chatterbox`) into the Hugging Face cache:
+On first run, `ChatterboxMultilingualTTS.from_pretrained()` downloads the base model from Hugging Face (`ResembleAI/chatterbox`) into the Hugging Face cache (`~/.cache/huggingface/hub/models--ResembleAI--chatterbox/`, or `%USERPROFILE%\.cache\huggingface\hub\…` on Windows):
 
 | File | Purpose |
 |---|---|
@@ -89,6 +100,18 @@ python openai_tts_server.py --port 8880       # wait for "Ready: http://127.0.0.
 
 On Windows, set `PYTHONIOENCODING=utf-8` so Nepali text prints cleanly in the console log.
 
+The server doesn't need ffmpeg: `soundfile` (libsndfile 1.2+) writes MP3, Ogg/Opus, WAV and FLAC itself.
+
+To stop it, press `Ctrl+C` in its terminal. If it runs in the background, stop whatever listens on the port:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8880 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess }
+```
+
+```bash
+kill $(lsof -t -i :8880)        # Linux / macOS
+```
+
 ### Endpoints
 
 | Method & path | What it does |
@@ -120,7 +143,7 @@ Request body (same fields as OpenAI's):
 
 1. **Loads the model once** at start-up.
 2. **Voices by name.** `default` is the built-in voice. Any other name is cloned from `voices/<name>.wav` and cached after first use. Unknown names (including OpenAI's `alloy`, `coral`…) fall back to `default`. To add a voice, drop a clean, mono, 5–10 s WAV into `voices/`; no restart is needed.
-3. **Splits long text** at sentence ends (`। ॥ . ! ?` and newlines) into pieces of up to 220 characters, speaks each, and joins them with 0.18 s of silence. Chatterbox babbles or cuts off on long input.
+3. **Splits long text** at sentence ends (`। ॥ . ! ?` and newlines) into pieces of up to 220 characters, speaks each, and joins them with 0.18 s of silence. Chatterbox babbles or cuts off on long input, and each piece is capped at 1000 speech tokens (about 40 s of audio).
 4. **Reads numbers as Nepali words** (`nepali_numbers.py`):
 
    | Written | Spoken |
