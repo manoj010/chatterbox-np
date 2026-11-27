@@ -51,3 +51,10 @@ checkpoints/
 # Model checkpoints (hosted on Hugging Face)
 *.safetensors
 *.pt
+
+# Hugging Face cache accidentally created in the repo root
+models--*/
+CACHEDIR.TAG
+
+# Local voice backups
+voices_backup/
