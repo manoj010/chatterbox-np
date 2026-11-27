@@ -22,9 +22,9 @@ pip install fastapi uvicorn soundfile     # for the speech server
 
 The package installs as **editable**, so code edits take effect on the next run without a reinstall.
 
-### NVIDIA GPU
+### GPU (CUDA)
 
-`pip install -e .` can pull a **CPU-only** torch build. On NVIDIA, swap in the CUDA build without touching other packages:
+`pip install -e .` can pull a **CPU-only** torch build. On a CUDA GPU, swap in the CUDA build without touching other packages:
 
 ```bash
 pip install --force-reinstall --no-deps torch==2.6.0 torchaudio==2.6.0 \

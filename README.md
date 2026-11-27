@@ -41,7 +41,7 @@ All upstream models and examples still work here: see `example_tts.py`, `example
 - **The alignment analyzer kept and made opt-in.** Upstream removed it for v3; here it stays on for v2 and the Nepali fine-tune, and is off for v3. Its attention hooks are now removed after every call, so a long-running server no longer piles them up.
 - **An OpenAI-compatible speech server** (`openai_tts_server.py`): `POST /v1/audio/speech`, voices by name, sentence chunking for long text, and an optional API key.
 - **A Nepali number normalizer** (`nepali_numbers.py`) that speaks digits, times, money and percentages as Nepali words (`रु. २५०` → दुई सय पचास रुपैयाँ).
-- **Folders:** `voices/` holds reference clips to clone (only the shared Achyut clip is committed); `samples/` holds example outputs.
+- **Folders:** `voices/` holds reference clips to clone (`achyut_ref_10s`, `saigrace`, `hanma`, `female_voice`); `samples/` holds example outputs.
 - **Tools:** a Gradio UI (`gradio_nepali.py`), a CLI (`test_nepali.py`) and a checkpoint converter (`convert_checkpoint.py`).
 
 ---
@@ -144,7 +144,7 @@ python src/chatterbox/train_nepali.py \
   --resume_t3_weights t3_nepali_epoch_20.pt
 ```
 
-Use `--device cuda` on NVIDIA. At the final epoch the script writes `t3_mtl_nepali_final.safetensors`, which every tool here loads by default.
+Use `--device cuda` on a CUDA GPU. At the final epoch the script writes `t3_mtl_nepali_final.safetensors`, which every tool here loads by default.
 
 ---
 
@@ -153,7 +153,7 @@ Use `--device cuda` on NVIDIA. At the final epoch the script writes `t3_mtl_nepa
 - **Nepali only** with the fine-tune. English text is read with a Nepali accent, or badly.
 - **TTS only.** No speech-to-text.
 - **Weights load with `strict=False`.** A mismatched checkpoint loads silently and sounds bad, so check the load log.
-- Weights and voice WAVs are gitignored. Back them up yourself.
+- Model weights are gitignored. Back them up yourself.
 
 ## Keeping up with upstream
 
