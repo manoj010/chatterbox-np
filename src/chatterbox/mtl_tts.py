@@ -319,6 +319,9 @@ class ChatterboxMultilingualTTS:
 
             # TODO: output becomes 1D
             speech_tokens = drop_invalid_tokens(speech_tokens)
+            # As in tts.py: the vocoder only knows the first 6561 tokens; anything
+            # above (sampled by T3) indexes out of range and poisons the CUDA context.
+            speech_tokens = speech_tokens[speech_tokens < 6561]
             speech_tokens = speech_tokens.to(self.device)
 
             wav, _ = self.s3gen.inference(
