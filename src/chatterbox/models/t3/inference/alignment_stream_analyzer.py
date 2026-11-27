@@ -60,9 +60,34 @@ class AlignmentStreamAnalyzer:
         # using it for all layers slows things down too much. We can apply it to just one layer
         # by intercepting the kwargs and adding a forward hook (credit: jrm)
         self.last_aligned_attns = []
+        self._hook_handles = []
+        self._tfmr_config = getattr(tfmr, "config", None)
+        self._saved_config = None
+        if self._tfmr_config is not None and hasattr(self._tfmr_config, "output_attentions"):
+            # Saved once, before any spy changes them, so close() can restore them.
+            self._saved_config = (
+                self._tfmr_config.output_attentions,
+                getattr(self._tfmr_config, "_attn_implementation", None),
+            )
         for i, (layer_idx, head_idx) in enumerate(LLAMA_ALIGNED_HEADS):
             self.last_aligned_attns += [None]
             self._add_attention_spy(tfmr, i, layer_idx, head_idx)
+
+    def close(self):
+        """Remove the attention hooks and restore the transformer's attention config.
+
+        Without this, every inference call leaves three hooks behind on the shared
+        transformer, so a long-running process slows down and holds stale analyzers.
+        """
+        for handle in self._hook_handles:
+            handle.remove()
+        self._hook_handles = []
+        if self._saved_config is not None:
+            output_attentions, attn_implementation = self._saved_config
+            self._tfmr_config.output_attentions = output_attentions
+            if attn_implementation is not None:
+                self._tfmr_config._attn_implementation = attn_implementation
+            self._saved_config = None
 
     def _add_attention_spy(self, tfmr, buffer_idx, layer_idx, head_idx):
         """
@@ -80,11 +105,9 @@ class AlignmentStreamAnalyzer:
                 self.last_aligned_attns[buffer_idx] = step_attention[0, head_idx]  # (T0, Ti)
 
         target_layer = tfmr.layers[layer_idx].self_attn
-        # Register hook and store the handle
-        target_layer.register_forward_hook(attention_forward_hook)
+        # Register hook and store the handle so close() can remove it
+        self._hook_handles.append(target_layer.register_forward_hook(attention_forward_hook))
         if hasattr(tfmr, 'config') and hasattr(tfmr.config, 'output_attentions'):
-            self.original_output_attentions = tfmr.config.output_attentions
-            self.original_attn_implementation = getattr(tfmr.config, '_attn_implementation', None)
             if getattr(tfmr.config, '_attn_implementation', None) == 'sdpa':
                 tfmr.config._attn_implementation = 'eager'
             tfmr.config.output_attentions = True

@@ -86,6 +86,12 @@ class T3(nn.Module):
         self.speech_head = nn.Linear(self.cfg.hidden_size, hp.speech_tokens_dict_size, bias=self.is_gpt)
         self.compiled = False
 
+        # Online alignment checks (EOS suppression / forced EOS on babbling). The v2 multilingual
+        # checkpoints, and the Nepali fine-tune built on v2, rely on it; upstream v3 does not
+        # need it, and ChatterboxMultilingualTTS turns it off for v3.
+        self.use_alignment_analyzer = hp.is_multilingual
+        self._alignment_analyzer = None
+
     def resize_text_embeddings(self, new_size):
         """
         Resize text embeddings and text head to a new vocabulary size.
@@ -309,27 +315,28 @@ class T3(nn.Module):
         # TODO? synchronize the expensive compile function
         # with self.compile_lock:
         if not self.compiled:
-            # Default to None for English models, only create for multilingual
-            alignment_stream_analyzer = None
-            if self.hp.is_multilingual:
-                alignment_stream_analyzer = AlignmentStreamAnalyzer(
-                    self.tfmr,
-                    None,
-                    text_tokens_slice=(len_cond, len_cond + text_tokens.size(-1)),
-                    alignment_layer_idx=9, # TODO: hparam or something?
-                    eos_idx=self.hp.stop_speech_token,
-                )
-                assert alignment_stream_analyzer.eos_idx == self.hp.stop_speech_token
-
             patched_model = T3HuggingfaceBackend(
                 config=self.cfg,
                 llama=self.tfmr,
                 speech_enc=self.speech_emb,
                 speech_head=self.speech_head,
-                alignment_stream_analyzer=alignment_stream_analyzer,
             )
             self.patched_model = patched_model
             self.compiled = True
+
+        # A previous call may have died mid-generation: drop its attention hooks first.
+        self._close_alignment_analyzer()
+        analyzer = None
+        if self.use_alignment_analyzer:
+            analyzer = AlignmentStreamAnalyzer(
+                self.tfmr,
+                None,
+                text_tokens_slice=(len_cond, len_cond + text_tokens.size(-1)),
+                alignment_layer_idx=9,
+                eos_idx=self.hp.stop_speech_token,
+            )
+            self._alignment_analyzer = analyzer
+        output_attentions = analyzer is not None
 
         # # Run normal generate method, which calls our custom extended methods
         # return self.patched_model.generate(
@@ -375,7 +382,7 @@ class T3(nn.Module):
             inputs_embeds=inputs_embeds,
             past_key_values=None,
             use_cache=True,
-            output_attentions=True,
+            output_attentions=output_attentions,
             output_hidden_states=True,
             return_dict=True,
         )
@@ -390,14 +397,13 @@ class T3(nn.Module):
             uncond = logits_step[1:2, :]
             cfg = torch.as_tensor(cfg_weight, device=cond.device, dtype=cond.dtype)
             logits = cond + cfg * (cond - uncond)
-            
-            # Apply alignment stream analyzer integrity checks
-            if self.patched_model.alignment_stream_analyzer is not None:
-                if logits.dim() == 1:            # guard in case something upstream squeezed
-                    logits = logits.unsqueeze(0) # (1, V)
-                # Pass the last generated token for repetition tracking
+
+            # Alignment integrity checks: may suppress or force EOS.
+            if analyzer is not None:
+                if logits.dim() == 1:
+                    logits = logits.unsqueeze(0)  # (1, V)
                 last_token = generated_ids[0, -1].item() if len(generated_ids[0]) > 0 else None
-                logits = self.patched_model.alignment_stream_analyzer.step(logits, next_token=last_token)  # (1, V)
+                logits = analyzer.step(logits, next_token=last_token)  # (1, V)
 
             # Apply repetition penalty
             ids_for_proc = generated_ids[:1, ...]   # batch = 1
@@ -434,16 +440,23 @@ class T3(nn.Module):
             output = self.patched_model(
                 inputs_embeds=next_token_embed,
                 past_key_values=past,
-                output_attentions=True,
+                output_attentions=output_attentions,
                 output_hidden_states=True,
                 return_dict=True,
             )
             # Update the kv_cache.
             past = output.past_key_values
 
+        self._close_alignment_analyzer()
+
         # Concatenate all predicted tokens along the sequence dimension.
         predicted_tokens = torch.cat(predicted, dim=1)  # shape: (B, num_tokens)
         return predicted_tokens
+
+    def _close_alignment_analyzer(self):
+        if self._alignment_analyzer is not None:
+            self._alignment_analyzer.close()
+            self._alignment_analyzer = None
 
     @torch.inference_mode()
     def inference_turbo(self, t3_cond, text_tokens, temperature=0.8, top_k=1000, top_p=0.95, repetition_penalty=1.2,
