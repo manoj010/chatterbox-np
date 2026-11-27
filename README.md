@@ -9,7 +9,7 @@ This repository is a fork of `resemble-ai/chatterbox`. It keeps the whole upstre
 > [!NOTE]
 > Resemble AI retired Chatterbox in August 2026 and no longer maintains it. The upstream code stays public under the MIT license. This fork carries on the Nepali work on top of it and pulls in upstream changes where they help.
 
-**🎧 [Listen to a Nepali sample](./nepali_test_output.wav)** (long paragraph, cloned from a 10 s reference clip).
+**🎧 Listen:** [a long paragraph](samples/rainbow_paragraph_achyut.wav) (cloned from a 10 s reference clip) · [a greeting](samples/greeting_default_voice.wav) · short replies: [नमस्ते।](samples/short_namaste.wav), [ठीक छ।](samples/short_thik_chha.wav). More in [samples/](samples/).
 
 ---
 
@@ -34,12 +34,14 @@ All upstream models and examples still work here: see `example_tts.py`, `example
 - **A Nepali fine-tune** of Multilingual v2, published on Hugging Face as [`officialuser/chatterbox-nepali`](https://huggingface.co/officialuser/chatterbox-nepali).
 - **A training script** (`src/chatterbox/train_nepali.py`) with a corrected next-token (causal-shift) loss and Apple Silicon (MPS) support.
 - **Devanagari stability fixes** in the alignment analyzer:
+  - Short sentences no longer babble. The end-of-text checks scale with the text length, and speech stops soon after the last word; one or two words used to run on for 3–7 s. One-word inputs no longer crash.
   - EOS is only suppressed for the first half of the text. Devanagari attention lags behind, and suppressing EOS later locked generation into babbling.
   - Generation is forced to stop on runaway repetition of a single speech token.
 - **A crash fix.** Speech tokens outside the vocoder's vocabulary (≥ 6561) are dropped. Before this, a random CUDA device-side assert could poison the process until a restart.
 - **The alignment analyzer kept and made opt-in.** Upstream removed it for v3; here it stays on for v2 and the Nepali fine-tune, and is off for v3. Its attention hooks are now removed after every call, so a long-running server no longer piles them up.
 - **An OpenAI-compatible speech server** (`openai_tts_server.py`): `POST /v1/audio/speech`, voices by name, sentence chunking for long text, and an optional API key.
 - **A Nepali number normalizer** (`nepali_numbers.py`) that speaks digits, times, money and percentages as Nepali words (`रु. २५०` → दुई सय पचास रुपैयाँ).
+- **Folders:** `voices/` holds reference clips to clone (only the shared Achyut clip is committed); `samples/` holds example outputs.
 - **Tools:** a Gradio UI (`gradio_nepali.py`), a CLI (`test_nepali.py`) and a checkpoint converter (`convert_checkpoint.py`).
 
 ---
@@ -66,7 +68,7 @@ The ~3 GB base model downloads from Hugging Face on first run. For a CUDA build 
 ```bash
 python test_nepali.py \
   --checkpoint t3_mtl_nepali_final.safetensors \
-  --ref_audio samples/achyut_ref_10s.wav \
+  --ref_audio voices/achyut_ref_10s.wav \
   --text "तपाईंको नयाँ नेपाली एआई तयार छ।" \
   --output out.wav
 ```
@@ -102,7 +104,7 @@ model.t3.load_state_dict({k.replace("patched_model.", "").replace("model.", ""):
                           for k, v in state.items()}, strict=False)
 
 wav = model.generate("नमस्ते, म तपाईंलाई कसरी सहयोग गर्न सक्छु?", language_id="ne",
-                     audio_prompt_path="samples/achyut_ref_10s.wav")
+                     audio_prompt_path="voices/achyut_ref_10s.wav")
 ta.save("out.wav", wav, model.sr)
 ```
 
@@ -164,7 +166,7 @@ git fetch upstream && git merge upstream/master
 
 - Chatterbox architecture and base models: **Resemble AI** ([resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox)), which builds on CosyVoice, HiFT-GAN, Llama 3, S3Tokenizer and Real-Time-Voice-Cloning.
 - Nepali fine-tune and Devanagari fixes: **officialuser** ([officialuser/chatterbox-nepali](https://github.com/officialuser/chatterbox-nepali)).
-- Reference audio in `samples/`: **Achyut Ghimire (Bulbul)**.
+- Reference audio `voices/achyut_ref_10s.wav`: **Achyut Ghimire (Bulbul)**.
 - Speech server, number normalizer, stability fixes and upstream merge: this fork.
 
 MIT License (see [LICENSE](LICENSE)). Generated audio is watermarked. Don't use this to impersonate people or deceive anyone.

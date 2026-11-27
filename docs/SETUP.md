@@ -119,7 +119,7 @@ Request body (same fields as OpenAI's):
 ### What the server adds on top of the model
 
 1. **Loads the model once** at start-up.
-2. **Voices by name.** `default` is the built-in voice. Any other name is cloned from `voices/<name>.wav`, then `samples/<name>.wav`, and cached after first use. Unknown names (including OpenAI's `alloy`, `coral`…) fall back to `default`. To add a voice, drop a clean, mono, 5–10 s WAV into `voices/`; no restart is needed.
+2. **Voices by name.** `default` is the built-in voice. Any other name is cloned from `voices/<name>.wav` and cached after first use. Unknown names (including OpenAI's `alloy`, `coral`…) fall back to `default`. To add a voice, drop a clean, mono, 5–10 s WAV into `voices/`; no restart is needed.
 3. **Splits long text** at sentence ends (`। ॥ . ! ?` and newlines) into pieces of up to 220 characters, speaks each, and joins them with 0.18 s of silence. Chatterbox babbles or cuts off on long input.
 4. **Reads numbers as Nepali words** (`nepali_numbers.py`):
 

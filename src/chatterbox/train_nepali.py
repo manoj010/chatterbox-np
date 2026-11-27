@@ -256,8 +256,8 @@ def train(args):
                         temperature=0.8
                     )
                     
-                    samples_dir = Path("samples")
-                    samples_dir.mkdir(exist_ok=True)
+                    samples_dir = Path("samples") / "training"
+                    samples_dir.mkdir(parents=True, exist_ok=True)
                     output_sample_path = samples_dir / f"sample_epoch_{epoch}.wav"
                     
                     import torchaudio

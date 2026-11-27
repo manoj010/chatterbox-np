@@ -13,8 +13,7 @@ like gradio_nepali.py.
       -d '{"input": "नमस्ते", "voice": "default", "response_format": "mp3"}' -o out.mp3
 
 Voices: "default" is Chatterbox's built-in voice. Any other name is a reference
-WAV to clone, looked up as voices/<name>.wav, then samples/<name>.wav
-(e.g. "achyut_ref_10s"). GET /v1/audio/voices lists them.
+WAV to clone, looked up as voices/<name>.wav (e.g. "achyut_ref_10s"). GET /v1/audio/voices lists them.
 
 Options (flags or environment):
     --host / CHATTERBOX_HOST         default 127.0.0.1
@@ -90,10 +89,10 @@ def load_model(checkpoint: str):
 
 def voice_files() -> dict:
     found = {}
-    for folder in (ROOT / "samples", ROOT / "voices"):   # voices/ wins on a name clash
-        if folder.is_dir():
-            for f in folder.glob("*.wav"):
-                found[f.stem] = f
+    folder = ROOT / "voices"
+    if folder.is_dir():
+        for f in folder.glob("*.wav"):
+            found[f.stem] = f
     return found
 
 

@@ -44,8 +44,12 @@ syn_out/
 checkpoints/
 .gradio
 
-# Ignore generated sample .wav files
+# Audio is ignored by default; tracked exceptions are example outputs in samples/
+# and the shared reference clip in voices/. Your own voices stay local.
 **/*.wav
+!samples/*.wav
+!voices/achyut_ref_10s.wav
+samples/training/
 .DS_Store
 
 # Model checkpoints (hosted on Hugging Face)
