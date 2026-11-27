@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 
 import librosa
+import numpy as np
 import torch
 import perth
 import torch.nn.functional as F
@@ -67,6 +68,25 @@ def _resolve_multilingual_t3_model(t3_model: str | None) -> str:
         f"Unknown multilingual T3 model '{t3_model}'. "
         f"Expected one of {sorted(MULTILINGUAL_T3_MODELS)} or a .safetensors filename."
     )
+
+
+def trim_trailing_silence(wav, sr, threshold=0.03, keep_seconds=0.2, frame_seconds=0.02):
+    """Cut quiet audio after the last sound, keeping a short natural pause.
+
+    A frame counts as sound when its RMS exceeds `threshold` x the loudest frame's
+    RMS (~ -30 dB). Short clips that stop on a forced EOS often end in up to a
+    second of near-silence; this removes it.
+    """
+    frame = max(1, int(sr * frame_seconds))
+    n = len(wav) // frame
+    if n < 2:
+        return wav
+    rms = np.sqrt((wav[: n * frame].reshape(n, frame) ** 2).mean(axis=1))
+    loud = np.nonzero(rms > threshold * rms.max())[0]
+    if len(loud) == 0:
+        return wav
+    end = min(len(wav), (loud[-1] + 1) * frame + int(sr * keep_seconds))
+    return wav[:end]
 
 
 def punc_norm(text: str) -> str:
@@ -369,6 +389,7 @@ class ChatterboxMultilingualTTS:
             n_tokens = int(speech_tokens.shape[-1])
             st_len = max(1, n_tokens - 1)
             wav = wav[: st_len * (S3GEN_SR // S3_TOKEN_RATE)]
+            wav = trim_trailing_silence(wav, S3GEN_SR)
 
             watermarked_wav = self.watermarker.apply_watermark(wav, sample_rate=self.sr)
         return torch.from_numpy(watermarked_wav).unsqueeze(0)

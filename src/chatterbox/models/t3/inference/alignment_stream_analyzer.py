@@ -52,6 +52,7 @@ class AlignmentStreamAnalyzer:
 
         self.complete = False
         self.completed_at = None
+        self.completed_frame = None
         
         # Track generated tokens for repetition detection
         self.generated_tokens = []
@@ -149,20 +150,36 @@ class AlignmentStreamAnalyzer:
         if self.started and self.started_at is None:
             self.started_at = T
 
+        # The "tail" is the last few text tokens. Upstream used a fixed 6, which on a short
+        # sentence (S ~ 10-15 tokens for one or two Nepali words) is half the text: generation
+        # was marked complete mid-word, and the tail checks below never fired.
+        tail = max(2, min(6, S // 5))
+
         # Is generation likely complete?
-        self.complete = self.complete or self.text_position >= S - 6
+        self.complete = self.complete or self.text_position >= S - tail
         if self.complete and self.completed_at is None:
             self.completed_at = T
-
-        # NOTE: EOS rarely assigned activations, and second-last token is often punctuation, so use last 3 tokens.
-        # NOTE: due to the false-start behaviour, we need to make sure we skip activations for the first few tokens.
-        last_text_token_duration = A[15:, -6:].sum()
+            self.completed_frame = self.curr_frame_pos
 
         # Activations for the final token that last too long are likely hallucinations.
-        long_tail = self.complete and (A[self.completed_at:, -6:].sum(dim=0).max() >= 5) # 200ms
+        long_tail = self.complete and (A[self.completed_at:, -tail:].sum(dim=0).max() >= 5) # 200ms
 
         # If there are activations in previous tokens after generation has completed, assume this is a repetition error.
-        alignment_repetition = self.complete and (A[self.completed_at:, :-7].max(dim=1).values.sum() > 5)
+        # (Guarded: on very short text the slice is empty, and max() over it raised IndexError.)
+        earlier = A[self.completed_at:, :-(tail + 1)] if self.complete else None
+        alignment_repetition = (
+            earlier is not None and earlier.numel() > 0
+            and earlier.max(dim=1).values.sum() > 5
+        )
+
+        # Speech should end soon after the last text token is reached. The attention-mass
+        # checks above are too weak on short text (little mass per frame), so short inputs
+        # babbled for seconds. Allow 12 + 4 frames per tail token (~0.8-1.4 s at 25 Hz).
+        tail_overrun = self.complete and (self.curr_frame_pos - self.completed_frame) > 12 + 4 * tail
+
+        # Hard cap on total length relative to the text, for when the position never
+        # reaches the end. Natural Nepali speech uses ~1.5-2.5 frames per text token.
+        too_long = self.curr_frame_pos > 20 + 5 * S
         
         # Track generated tokens for repetition detection
         if next_token is not None:
@@ -196,8 +213,9 @@ class AlignmentStreamAnalyzer:
 
         # If a bad ending is detected, force emit EOS by modifying logits
         # NOTE: this means logits may be inconsistent with latents!
-        if long_tail or alignment_repetition or token_repetition:
-            logger.warning(f"forcing EOS token, {long_tail=}, {alignment_repetition=}, {token_repetition=}")
+        if long_tail or alignment_repetition or token_repetition or tail_overrun or too_long:
+            logger.warning(f"forcing EOS token, {long_tail=}, {alignment_repetition=}, {token_repetition=}, "
+                           f"{tail_overrun=}, {too_long=}")
             # (±2**15 is safe for all dtypes >= 16bit)
             logits = -(2**15) * torch.ones_like(logits)
             logits[..., self.eos_idx] = 2**15
